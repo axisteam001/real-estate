@@ -2790,6 +2790,8 @@ html:has(.axd) { scrollbar-gutter: stable; }
   .axd-top .axd-label { display: none; }
   .axd-top .axd-side-bottom { gap: 0; }
   .axd-top .axd-nav-item.axd-small { width: 38px; height: 38px; }
+  /* notifications open: white bell on the black button */
+  .axd-top .axd-nav-item.on .axd-bell { color: #fff; }
   .axd-top .axd-account { position: relative; margin-right: 2px; padding: 0; background: none; box-shadow: none; }
   .axd-top .axd-avatar { width: 34px; height: 34px; }
   /* the menu arrow sits as a small badge on the photo */
