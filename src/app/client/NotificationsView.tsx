@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComplexRow, LeadRow, ProjectStats } from "@/lib/types";
 import { IcBell, IcChevronDown, IcEye, IcUsersRound } from "./DashIcons";
 
@@ -262,14 +262,15 @@ function ReportMailCard() {
           </div>
           {c.period === "custom" ? (
             <div className="axnt-report-row">
-              <label>
-                من
-                <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); if (e.target.value && to) choice({ from: e.target.value, to }); }} />
-              </label>
-              <label>
-                إلى
-                <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); if (from && e.target.value) choice({ from, to: e.target.value }); }} />
-              </label>
+              <RangePicker
+                from={from}
+                to={to}
+                onChange={(f, t) => {
+                  setFrom(f);
+                  setTo(t);
+                  choice({ from: f, to: t });
+                }}
+              />
             </div>
           ) : null}
           <p className="axnt-report-note">
@@ -285,5 +286,124 @@ function ReportMailCard() {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/* ---------- date range calendar ---------- */
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** YYYY-MM-DD from a local date (no time-zone shift) */
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const show = (v: string) => (v ? v.split("-").reverse().join(" / ") : "");
+const WEEK = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+
+/** One month: weeks start on Sunday; the grid is right to left like an Arabic calendar. */
+function Month({ year, month, from, to, hover, onPick, onHover }: { year: number; month: number; from: string; to: string; hover: string; onPick: (d: string) => void; onHover: (d: string) => void }) {
+  const first = new Date(year, month, 1);
+  const days = new Date(year, month + 1, 0).getDate();
+  const today = iso(new Date());
+  // while choosing the end day, the range follows the mouse
+  const end = to || (from && hover > from ? hover : "");
+  const cells: (string | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: days }, (_, i) => iso(new Date(year, month, i + 1)))];
+  return (
+    <div className="axcal-month">
+      <b className="axcal-title">{first.toLocaleDateString("ar-u-nu-latn", { month: "long", year: "numeric" })}</b>
+      <div className="axcal-grid">
+        {WEEK.map((w) => <span key={w} className="axcal-wd">{w}</span>)}
+        {cells.map((d, i) =>
+          d ? (
+            <button
+              key={d}
+              type="button"
+              className={[
+                "axcal-day",
+                d === from || d === end ? "edge" : "",
+                from && end && d > from && d < end ? "in" : "",
+                d === from && end ? "start" : "",
+                d === end && from ? "end" : "",
+                d === today ? "today" : "",
+              ].filter(Boolean).join(" ")}
+              onClick={() => onPick(d)}
+              onMouseEnter={() => onHover(d)}
+              aria-label={show(d)}
+            >
+              {Number(d.slice(8))}
+            </button>
+          ) : (
+            <span key={`e${i}`} />
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** "From – to" field: one click opens two months; click the first day, then the last day. */
+function RangePicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [a, setA] = useState(from);
+  const [b, setB] = useState(to);
+  const [hover, setHover] = useState("");
+  const base = from ? new Date(`${from}T00:00:00`) : new Date();
+  const [view, setView] = useState(() => new Date(base.getFullYear(), base.getMonth() - (from ? 0 : 1), 1));
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", out);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", out);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const openIt = () => {
+    setA(from);
+    setB(to);
+    setHover("");
+    if (from) setView(new Date(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1));
+    setOpen(true);
+  };
+  const pick = (d: string) => {
+    // first click (or a new choice after a full range): start day; second click: end day
+    if (!a || b) {
+      setA(d);
+      setB("");
+      return;
+    }
+    const [f, t] = d < a ? [d, a] : [a, d];
+    setA(f);
+    setB(t);
+    onChange(f, t);
+    setTimeout(() => setOpen(false), 250);
+  };
+  const next = new Date(view.getFullYear(), view.getMonth() + 1, 1);
+  const shift = (n: number) => setView(new Date(view.getFullYear(), view.getMonth() + n, 1));
+
+  return (
+    <div className="axcal" ref={box}>
+      <button type="button" className={`axcal-field${open ? " open" : ""}`} onClick={() => (open ? setOpen(false) : openIt())} aria-expanded={open}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+        <span className="axcal-part"><small>من</small><bdi dir="ltr">{show(from) || "—"}</bdi></span>
+        <span className="axcal-arrow" aria-hidden="true">←</span>
+        <span className="axcal-part"><small>إلى</small><bdi dir="ltr">{show(to) || "—"}</bdi></span>
+      </button>
+      {open ? (
+        <div className="axcal-pop" role="dialog" aria-label="اختيار الفترة" onMouseLeave={() => setHover("")}>
+          <div className="axcal-head">
+            <button type="button" className="axcal-nav" onClick={() => shift(-1)} aria-label="الشهر السابق">›</button>
+            <span className="axcal-hint">{!a || b ? "اختر يوم البداية" : "اختر يوم النهاية"}</span>
+            <button type="button" className="axcal-nav" onClick={() => shift(1)} aria-label="الشهر التالي">‹</button>
+          </div>
+          <div className="axcal-months">
+            <Month year={view.getFullYear()} month={view.getMonth()} from={a} to={b} hover={hover} onPick={pick} onHover={setHover} />
+            <Month year={next.getFullYear()} month={next.getMonth()} from={a} to={b} hover={hover} onPick={pick} onHover={setHover} />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
