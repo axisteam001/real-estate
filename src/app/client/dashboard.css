@@ -2984,9 +2984,6 @@ html:has(.axd) { scrollbar-gutter: stable; }
 .axcal-nav:disabled { opacity: 0.3; cursor: default; }
 .axcal-day.today { font-weight: 700; color: var(--axd-blue); }
 :where(.axd) .axcal-day.edge { background: var(--axd-blue); color: #fff; font-weight: 600; }
-@media (max-width: 760px) {
-  .axcal-months > :last-child { display: none; }
-}
 .axnt-report-note { margin: 0; font-size: 13.5px; color: var(--axd-text); }
 .axnt-report-note b { color: var(--axd-ink); font-weight: 600; }
 .axnt-report-state { color: var(--axd-muted); }

@@ -170,7 +170,7 @@ export default function NotificationsView({
 type ReportPeriod = "7" | "30" | "90" | "custom";
 type ReportChoice = { enabled: boolean; period: ReportPeriod; date: string | null; email: string | null; next: string | null };
 
-const REPORT_PERIODS: [ReportPeriod, string][] = [["7", "آخر 7 أيام"], ["30", "شهر"], ["90", "3 أشهر"], ["custom", "تاريخ محدد"]];
+const REPORT_PERIODS: [ReportPeriod, string][] = [["7", "7 أيام"], ["30", "شهر"], ["90", "3 أشهر"], ["custom", "تاريخ محدد"]];
 
 /** Statistics report by email: off by default; every 7 days unless the user picks a month, 3 months or a day to send it. */
 function ReportMailCard() {
@@ -249,7 +249,6 @@ function ReportMailCard() {
       {c.enabled ? (
         <div className="axnt-report-body">
           <div className="axnt-report-row">
-            <span>الفترة</span>
             <div className="axn-seg" role="radiogroup" aria-label="فترة التقرير">
               {REPORT_PERIODS.map(([k, label]) => (
                 <button key={k} type="button" role="radio" aria-checked={c.period === k} className={c.period === k ? "on" : ""} onClick={() => choice({ period: k })}>
@@ -326,7 +325,7 @@ function Month({ year, month, value, min, onPick }: { year: number; month: numbe
   );
 }
 
-/** "Sending day" field: one click opens two months; one click on a day picks it. From tomorrow on. */
+/** "Sending day" field: one click opens a month (arrows change it); one click on a day picks it. From tomorrow on. */
 function DayPicker({ value, onChange }: { value: string; onChange: (d: string) => void }) {
   const [open, setOpen] = useState(false);
   const tomorrow = iso(new Date(Date.now() + 864e5));
@@ -350,7 +349,6 @@ function DayPicker({ value, onChange }: { value: string; onChange: (d: string) =
     setView(new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1, 1));
     setOpen(true);
   };
-  const next = new Date(view.getFullYear(), view.getMonth() + 1, 1);
   const shift = (n: number) => setView(new Date(view.getFullYear(), view.getMonth() + n, 1));
   // no going back before the current month
   const atFirst = view.getFullYear() * 12 + view.getMonth() <= new Date().getFullYear() * 12 + new Date().getMonth();
@@ -369,19 +367,16 @@ function DayPicker({ value, onChange }: { value: string; onChange: (d: string) =
             <button type="button" className="axcal-nav" onClick={() => shift(1)} aria-label="الشهر التالي">‹</button>
           </div>
           <div className="axcal-months">
-            {[view, next].map((m) => (
-              <Month
-                key={`${m.getFullYear()}-${m.getMonth()}`}
-                year={m.getFullYear()}
-                month={m.getMonth()}
-                value={value}
-                min={tomorrow}
-                onPick={(d) => {
-                  onChange(d);
-                  setTimeout(() => setOpen(false), 200);
-                }}
-              />
-            ))}
+            <Month
+              year={view.getFullYear()}
+              month={view.getMonth()}
+              value={value}
+              min={tomorrow}
+              onPick={(d) => {
+                onChange(d);
+                setTimeout(() => setOpen(false), 200);
+              }}
+            />
           </div>
         </div>
       ) : null}
