@@ -7,8 +7,7 @@ import { cleanChoice, nextSend, readSettings, writeSettings, type ReportSettings
 const view = (s: ReportSettings, email: string | null) => ({
   enabled: s.enabled,
   period: s.period,
-  from: s.from ?? null,
-  to: s.to ?? null,
+  date: s.date ?? null,
   email,
   next: (() => {
     const at = nextSend(s);
@@ -39,10 +38,10 @@ export async function PUT(req: Request) {
   const got = await load(auth.user.id);
   if (!got?.user) return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   const before = readSettings(got.user.user_metadata);
-  const changed = before.enabled !== choice.enabled || before.period !== choice.period || before.from !== choice.from || before.to !== choice.to;
+  const changed = before.enabled !== choice.enabled || before.period !== choice.period || before.date !== choice.date;
   // a new choice starts counting from now; the same choice saved again keeps its dates
   const next: ReportSettings = changed
-    ? { enabled: choice.enabled, period: choice.period, from: choice.from, to: choice.to, since: new Date().toISOString(), sentRange: before.sentRange }
+    ? { enabled: choice.enabled, period: choice.period, date: choice.date, since: new Date().toISOString(), sentDate: before.sentDate }
     : before;
   const { error } = await writeSettings(got.service, auth.user.id, next);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

@@ -2,7 +2,7 @@
  * Statistics report by email (Notifications page → "تقرير الإحصائيات عبر البريد").
  * The choice is kept in the client's Supabase Auth user_metadata (no table needed):
  *   7 / 30 / 90 → every 7, 30 or 90 days, the report of the last 7, 30 or 90 days;
- *   custom      → once, the day after the chosen end date, the report of that date range.
+ *   custom      → once, on the chosen day, the report from the day the choice was made to that day.
  * A daily job (/api/cron/analytics-report) sends the reports that are due.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -15,14 +15,13 @@ export type ReportPeriod = "7" | "30" | "90" | "custom";
 export type ReportSettings = {
   enabled: boolean;
   period: ReportPeriod;
-  /** custom range, YYYY-MM-DD, both days included */
-  from?: string;
-  to?: string;
+  /** custom: the day the email goes out, YYYY-MM-DD */
+  date?: string;
   /** when the current choice was saved: the first periodic report goes one period later */
   since?: string;
   lastSentAt?: string;
-  /** the custom range already sent ("from_to") */
-  sentRange?: string;
+  /** the custom day already sent */
+  sentDate?: string;
 };
 
 export const META_KEY = "analytics_report";
@@ -38,35 +37,37 @@ export function readSettings(meta: Record<string, unknown> | null | undefined): 
   return {
     enabled: raw.enabled === true,
     period,
-    from: isDay(raw.from) ? raw.from : undefined,
-    to: isDay(raw.to) ? raw.to : undefined,
+    date: isDay(raw.date) ? raw.date : undefined,
     since: typeof raw.since === "string" ? raw.since : undefined,
     lastSentAt: typeof raw.lastSentAt === "string" ? raw.lastSentAt : undefined,
-    sentRange: typeof raw.sentRange === "string" ? raw.sentRange : undefined,
+    sentDate: typeof raw.sentDate === "string" ? raw.sentDate : undefined,
   };
 }
 
 /** checks what the page sent; returns an error message or the cleaned choice */
-export function cleanChoice(body: unknown): { error: string } | { enabled: boolean; period: ReportPeriod; from?: string; to?: string } {
+export function cleanChoice(body: unknown): { error: string } | { enabled: boolean; period: ReportPeriod; date?: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   const period = String(b.period ?? "7") as ReportPeriod;
   if (!["7", "30", "90", "custom"].includes(period)) return { error: "Invalid period" };
   const enabled = b.enabled === true;
   if (period !== "custom") return { enabled, period };
-  if (!isDay(b.from) || !isDay(b.to)) return { error: "اختر تاريخ البداية وتاريخ النهاية" };
-  if (b.from > b.to) return { error: "تاريخ البداية بعد تاريخ النهاية" };
-  return { enabled, period, from: b.from, to: b.to };
+  if (!isDay(b.date)) return { error: "اختر يوم الإرسال" };
+  if (b.date < firstSendDay()) return { error: "اختر يوماً بعد اليوم" };
+  return { enabled, period, date: b.date };
 }
 
-/** start of the range and its end (excluded) for a custom choice; days are counted in UTC */
-const customRange = (s: ReportSettings) => ({ from: Date.parse(`${s.from}T00:00:00Z`), to: Date.parse(`${s.to}T00:00:00Z`) + DAY });
+/** the daily job runs at 06:00 UTC (vercel.json): a chosen day is sent at that time */
+const SEND_HOUR_UTC = 6;
+const sendTime = (day: string) => Date.parse(`${day}T${String(SEND_HOUR_UTC).padStart(2, "0")}:00:00Z`);
+/** the first day that can still be chosen: tomorrow */
+export const firstSendDay = (now = Date.now()) => new Date(now + DAY).toISOString().slice(0, 10);
 
 /** when the next email goes out (null = nothing planned) */
 export function nextSend(s: ReportSettings, now = Date.now()): number | null {
   if (!s.enabled) return null;
   if (s.period === "custom") {
-    if (!s.from || !s.to || s.sentRange === `${s.from}_${s.to}`) return null;
-    return Math.max(now, customRange(s).to);
+    if (!s.date || s.sentDate === s.date) return null;
+    return sendTime(s.date);
   }
   const anchor = Date.parse(s.lastSentAt ?? s.since ?? "") || now;
   return anchor + Number(s.period) * DAY;
@@ -81,10 +82,12 @@ export function isDue(s: ReportSettings, now = Date.now()) {
 const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("ar-u-nu-latn", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** the period of the report about to be sent, and its label */
-export function reportRange(s: ReportSettings): { range: AnalyticsRange; label: string } {
-  if (s.period === "custom" && s.from && s.to) {
-    const r = customRange(s);
-    return { range: { days: 0, from: r.from, to: r.to }, label: `${fmtDay(r.from)} – ${fmtDay(r.to - DAY)}` };
+export function reportRange(s: ReportSettings, now = Date.now()): { range: AnalyticsRange; label: string } {
+  if (s.period === "custom") {
+    // from the day the choice was made to the day the email goes out
+    const start = Date.parse(s.since ?? "") || now - 7 * DAY;
+    const from = Date.parse(new Date(start).toISOString().slice(0, 10) + "T00:00:00Z");
+    return { range: { days: 0, from, to: now }, label: `${fmtDay(from)} – ${fmtDay(now)}` };
   }
   const days = Number(s.period);
   return { range: { days }, label: `آخر ${days} ${days === 7 ? "أيام" : "يوماً"}` };

@@ -33,7 +33,7 @@ export async function GET(req: Request) {
         await writeSettings(service, user.id, {
           ...s,
           lastSentAt: new Date().toISOString(),
-          sentRange: s.period === "custom" ? `${s.from}_${s.to}` : s.sentRange,
+          sentDate: s.period === "custom" ? s.date : s.sentDate,
         });
       }
     }

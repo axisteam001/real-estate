@@ -2934,7 +2934,7 @@ html:has(.axd) { scrollbar-gutter: stable; }
 .axnt-report-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .axnt-report-row > span { font-size: 13.5px; color: var(--axd-muted); }
 .axnt-report-row label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--axd-text); }
-/* date range calendar (Notifications → exact dates) */
+/* calendar (Notifications → day the report email goes out) */
 .axcal { position: relative; }
 :where(.axd) .axcal-field {
   display: inline-flex;
@@ -2952,7 +2952,6 @@ html:has(.axd) { scrollbar-gutter: stable; }
 .axcal-field svg { color: var(--axd-blue); }
 .axcal-part { display: inline-flex; align-items: baseline; gap: 6px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .axcal-part small { font-size: 12.5px; font-weight: 400; color: var(--axd-muted); }
-.axcal-arrow { color: var(--axd-muted); }
 .axcal-pop {
   position: absolute;
   top: calc(100% + 8px);
@@ -2980,13 +2979,11 @@ html:has(.axd) { scrollbar-gutter: stable; }
   color: var(--axd-ink);
   border-radius: 9px;
 }
-.axcal-day:hover { background: #eef3ff; }
+.axcal-day:hover:not(:disabled) { background: #eef3ff; }
+.axcal-day:disabled { color: #c8d0de; cursor: default; }
+.axcal-nav:disabled { opacity: 0.3; cursor: default; }
 .axcal-day.today { font-weight: 700; color: var(--axd-blue); }
-.axcal-day.in { background: #eaf0ff; border-radius: 0; }
 :where(.axd) .axcal-day.edge { background: var(--axd-blue); color: #fff; font-weight: 600; }
-.axcal-day.start { border-radius: 0 9px 9px 0; }
-.axcal-day.end { border-radius: 9px 0 0 9px; }
-.axcal-day.start.end { border-radius: 9px; }
 @media (max-width: 760px) {
   .axcal-months > :last-child { display: none; }
 }

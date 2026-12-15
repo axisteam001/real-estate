@@ -168,18 +168,17 @@ export default function NotificationsView({
 }
 
 type ReportPeriod = "7" | "30" | "90" | "custom";
-type ReportChoice = { enabled: boolean; period: ReportPeriod; from: string | null; to: string | null; email: string | null; next: string | null };
+type ReportChoice = { enabled: boolean; period: ReportPeriod; date: string | null; email: string | null; next: string | null };
 
 const REPORT_PERIODS: [ReportPeriod, string][] = [["7", "آخر 7 أيام"], ["30", "شهر"], ["90", "3 أشهر"], ["custom", "تاريخ محدد"]];
 
-/** Statistics report by email: off by default; every 7 days unless the user picks a month, 3 months or exact dates. */
+/** Statistics report by email: off by default; every 7 days unless the user picks a month, 3 months or a day to send it. */
 function ReportMailCard() {
   const [c, setC] = useState<ReportChoice | null>(null);
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [err, setErr] = useState("");
-  // the custom dates being typed, saved once both are filled
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // the chosen sending day, saved once picked
+  const [date, setDate] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -188,8 +187,7 @@ function ReportMailCard() {
       .then((j: ReportChoice | null) => {
         if (!alive || !j) return;
         setC(j);
-        setFrom(j.from ?? "");
-        setTo(j.to ?? "");
+        setDate(j.date ?? "");
       })
       .catch(() => {});
     return () => {
@@ -197,12 +195,12 @@ function ReportMailCard() {
     };
   }, []);
 
-  const save = async (next: { enabled: boolean; period: ReportPeriod; from?: string; to?: string }) => {
+  const save = async (next: { enabled: boolean; period: ReportPeriod; date?: string }) => {
     setErr("");
-    if (next.period === "custom" && (!next.from || !next.to)) {
+    if (next.period === "custom" && !next.date) {
       if (next.enabled) {
-        // wait for both dates before saving
-        setC((v) => (v ? { ...v, ...next, from: next.from ?? null, to: next.to ?? null, next: null } : v));
+        // wait for the day to be picked before saving
+        setC((v) => (v ? { ...v, ...next, date: null, next: null } : v));
         return;
       }
       next = { enabled: false, period: "7" };
@@ -221,8 +219,8 @@ function ReportMailCard() {
   };
 
   if (!c) return null;
-  const choice = (patch: Partial<{ enabled: boolean; period: ReportPeriod; from: string; to: string }>) => {
-    const next = { enabled: c.enabled, period: c.period, from: from || undefined, to: to || undefined, ...patch };
+  const choice = (patch: Partial<{ enabled: boolean; period: ReportPeriod; date: string }>) => {
+    const next = { enabled: c.enabled, period: c.period, date: date || undefined, ...patch };
     void save(next);
   };
   const nextLabel = c.next ? new Date(c.next).toLocaleDateString("ar-u-nu-latn", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : null;
@@ -262,22 +260,20 @@ function ReportMailCard() {
           </div>
           {c.period === "custom" ? (
             <div className="axnt-report-row">
-              <RangePicker
-                from={from}
-                to={to}
-                onChange={(f, t) => {
-                  setFrom(f);
-                  setTo(t);
-                  choice({ from: f, to: t });
+              <DayPicker
+                value={date}
+                onChange={(d) => {
+                  setDate(d);
+                  choice({ date: d });
                 }}
               />
             </div>
           ) : null}
           <p className="axnt-report-note">
             {c.period === "custom"
-              ? from && to
-                ? "يُرسل التقرير مرة واحدة بعد انتهاء الفترة المحددة."
-                : "اختر تاريخ البداية وتاريخ النهاية."
+              ? date
+                ? "يُرسل التقرير مرة واحدة في اليوم المحدد، مع إحصائيات الفترة من اليوم حتى يوم الإرسال."
+                : "اختر يوم إرسال التقرير."
               : `يُرسل كل ${c.period === "7" ? "7 أيام" : c.period === "30" ? "شهر" : "3 أشهر"} مع إحصائيات تلك الفترة.`}
             {nextLabel ? <> الإرسال القادم: <b>{nextLabel}</b>.</> : null}
             {state === "saving" ? <span className="axnt-report-state"> جارٍ الحفظ…</span> : state === "saved" ? <span className="axnt-report-state ok"> تم الحفظ</span> : null}
@@ -289,7 +285,7 @@ function ReportMailCard() {
   );
 }
 
-/* ---------- date range calendar ---------- */
+/* ---------- calendar: the day the email goes out ---------- */
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** YYYY-MM-DD from a local date (no time-zone shift) */
@@ -297,13 +293,11 @@ const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.ge
 const show = (v: string) => (v ? v.split("-").reverse().join(" / ") : "");
 const WEEK = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
-/** One month: weeks start on Sunday; the grid is right to left like an Arabic calendar. */
-function Month({ year, month, from, to, hover, onPick, onHover }: { year: number; month: number; from: string; to: string; hover: string; onPick: (d: string) => void; onHover: (d: string) => void }) {
+/** One month: weeks start on Sunday; the grid is right to left like an Arabic calendar. Days before `min` cannot be picked. */
+function Month({ year, month, value, min, onPick }: { year: number; month: number; value: string; min: string; onPick: (d: string) => void }) {
   const first = new Date(year, month, 1);
   const days = new Date(year, month + 1, 0).getDate();
   const today = iso(new Date());
-  // while choosing the end day, the range follows the mouse
-  const end = to || (from && hover > from ? hover : "");
   const cells: (string | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: days }, (_, i) => iso(new Date(year, month, i + 1)))];
   return (
     <div className="axcal-month">
@@ -315,17 +309,11 @@ function Month({ year, month, from, to, hover, onPick, onHover }: { year: number
             <button
               key={d}
               type="button"
-              className={[
-                "axcal-day",
-                d === from || d === end ? "edge" : "",
-                from && end && d > from && d < end ? "in" : "",
-                d === from && end ? "start" : "",
-                d === end && from ? "end" : "",
-                d === today ? "today" : "",
-              ].filter(Boolean).join(" ")}
+              className={["axcal-day", d === value ? "edge" : "", d === today ? "today" : ""].filter(Boolean).join(" ")}
+              disabled={d < min}
               onClick={() => onPick(d)}
-              onMouseEnter={() => onHover(d)}
               aria-label={show(d)}
+              aria-pressed={d === value}
             >
               {Number(d.slice(8))}
             </button>
@@ -338,14 +326,12 @@ function Month({ year, month, from, to, hover, onPick, onHover }: { year: number
   );
 }
 
-/** "From – to" field: one click opens two months; click the first day, then the last day. */
-function RangePicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+/** "Sending day" field: one click opens two months; one click on a day picks it. From tomorrow on. */
+function DayPicker({ value, onChange }: { value: string; onChange: (d: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [a, setA] = useState(from);
-  const [b, setB] = useState(to);
-  const [hover, setHover] = useState("");
-  const base = from ? new Date(`${from}T00:00:00`) : new Date();
-  const [view, setView] = useState(() => new Date(base.getFullYear(), base.getMonth() - (from ? 0 : 1), 1));
+  const tomorrow = iso(new Date(Date.now() + 864e5));
+  const start = value || tomorrow;
+  const [view, setView] = useState(() => new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1, 1));
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -361,46 +347,41 @@ function RangePicker({ from, to, onChange }: { from: string; to: string; onChang
   }, [open]);
 
   const openIt = () => {
-    setA(from);
-    setB(to);
-    setHover("");
-    if (from) setView(new Date(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1));
+    setView(new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1, 1));
     setOpen(true);
-  };
-  const pick = (d: string) => {
-    // first click (or a new choice after a full range): start day; second click: end day
-    if (!a || b) {
-      setA(d);
-      setB("");
-      return;
-    }
-    const [f, t] = d < a ? [d, a] : [a, d];
-    setA(f);
-    setB(t);
-    onChange(f, t);
-    setTimeout(() => setOpen(false), 250);
   };
   const next = new Date(view.getFullYear(), view.getMonth() + 1, 1);
   const shift = (n: number) => setView(new Date(view.getFullYear(), view.getMonth() + n, 1));
+  // no going back before the current month
+  const atFirst = view.getFullYear() * 12 + view.getMonth() <= new Date().getFullYear() * 12 + new Date().getMonth();
 
   return (
     <div className="axcal" ref={box}>
       <button type="button" className={`axcal-field${open ? " open" : ""}`} onClick={() => (open ? setOpen(false) : openIt())} aria-expanded={open}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-        <span className="axcal-part"><small>من</small><bdi dir="ltr">{show(from) || "—"}</bdi></span>
-        <span className="axcal-arrow" aria-hidden="true">←</span>
-        <span className="axcal-part"><small>إلى</small><bdi dir="ltr">{show(to) || "—"}</bdi></span>
+        <span className="axcal-part"><small>يوم الإرسال</small><bdi dir="ltr">{show(value) || "—"}</bdi></span>
       </button>
       {open ? (
-        <div className="axcal-pop" role="dialog" aria-label="اختيار الفترة" onMouseLeave={() => setHover("")}>
+        <div className="axcal-pop" role="dialog" aria-label="اختيار يوم الإرسال">
           <div className="axcal-head">
-            <button type="button" className="axcal-nav" onClick={() => shift(-1)} aria-label="الشهر السابق">›</button>
-            <span className="axcal-hint">{!a || b ? "اختر يوم البداية" : "اختر يوم النهاية"}</span>
+            <button type="button" className="axcal-nav" onClick={() => shift(-1)} disabled={atFirst} aria-label="الشهر السابق">›</button>
+            <span className="axcal-hint">اختر يوم إرسال التقرير</span>
             <button type="button" className="axcal-nav" onClick={() => shift(1)} aria-label="الشهر التالي">‹</button>
           </div>
           <div className="axcal-months">
-            <Month year={view.getFullYear()} month={view.getMonth()} from={a} to={b} hover={hover} onPick={pick} onHover={setHover} />
-            <Month year={next.getFullYear()} month={next.getMonth()} from={a} to={b} hover={hover} onPick={pick} onHover={setHover} />
+            {[view, next].map((m) => (
+              <Month
+                key={`${m.getFullYear()}-${m.getMonth()}`}
+                year={m.getFullYear()}
+                month={m.getMonth()}
+                value={value}
+                min={tomorrow}
+                onPick={(d) => {
+                  onChange(d);
+                  setTimeout(() => setOpen(false), 200);
+                }}
+              />
+            ))}
           </div>
         </div>
       ) : null}
