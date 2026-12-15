@@ -291,7 +291,11 @@ ${t.rows.length
     : `<p class="none">لا يوجد ما يمكن تصديره.</p>`}
 </td></tr></tbody></table>
 </body></html>`;
+  printHtml(html);
+}
 
+/** Opens the browser's print window ("Save as PDF") for a whole HTML page, once its pictures and fonts are loaded. */
+export function printHtml(html: string) {
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
   document.body.appendChild(frame);
@@ -305,7 +309,12 @@ ${t.rows.length
   // wait for the logo (and fonts) so the first page is complete
   const img = doc.querySelector("img");
   const ready = img && !img.complete ? new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 1500); }) : Promise.resolve();
-  void Promise.all([ready, doc.fonts?.ready]).then(() => {
+  // pictures inside charts (the site plan) too
+  const svgImgs = [...doc.querySelectorAll("svg image")].map((el) => {
+    const src = el.getAttribute("href");
+    return src ? new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = src; setTimeout(r, 4000); }) : null;
+  });
+  void Promise.all([ready, doc.fonts?.ready, ...svgImgs]).then(() => {
     frame.contentWindow?.focus();
     frame.contentWindow?.print();
     setTimeout(done, 60_000); // fallback if afterprint never fires

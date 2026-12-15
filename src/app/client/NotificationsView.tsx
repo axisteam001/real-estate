@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ComplexRow, LeadRow, ProjectStats } from "@/lib/types";
 import { IcBell, IcChevronDown, IcEye, IcUsersRound } from "./DashIcons";
 
@@ -139,6 +139,8 @@ export default function NotificationsView({
         ) : null}
       </header>
 
+      <ReportMailCard />
+
       {!fresh.length && !earlier.length ? (
         <div className="axnt-empty">
           <span className="axnt-ico"><IcBell size={22} stroke={1.8} /></span>
@@ -161,6 +163,127 @@ export default function NotificationsView({
           ) : null}
         </>
       )}
+    </section>
+  );
+}
+
+type ReportPeriod = "7" | "30" | "90" | "custom";
+type ReportChoice = { enabled: boolean; period: ReportPeriod; from: string | null; to: string | null; email: string | null; next: string | null };
+
+const REPORT_PERIODS: [ReportPeriod, string][] = [["7", "آخر 7 أيام"], ["30", "شهر"], ["90", "3 أشهر"], ["custom", "تاريخ محدد"]];
+
+/** Statistics report by email: off by default; every 7 days unless the user picks a month, 3 months or exact dates. */
+function ReportMailCard() {
+  const [c, setC] = useState<ReportChoice | null>(null);
+  const [state, setState] = useState<"" | "saving" | "saved">("");
+  const [err, setErr] = useState("");
+  // the custom dates being typed, saved once both are filled
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/client/report-settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: ReportChoice | null) => {
+        if (!alive || !j) return;
+        setC(j);
+        setFrom(j.from ?? "");
+        setTo(j.to ?? "");
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const save = async (next: { enabled: boolean; period: ReportPeriod; from?: string; to?: string }) => {
+    setErr("");
+    if (next.period === "custom" && (!next.from || !next.to)) {
+      if (next.enabled) {
+        // wait for both dates before saving
+        setC((v) => (v ? { ...v, ...next, from: next.from ?? null, to: next.to ?? null, next: null } : v));
+        return;
+      }
+      next = { enabled: false, period: "7" };
+    }
+    setState("saving");
+    const r = await fetch("/api/client/report-settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(next) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setErr(j.error || "تعذر الحفظ");
+      setState("");
+      return;
+    }
+    setC(j as ReportChoice);
+    setState("saved");
+    setTimeout(() => setState((v) => (v === "saved" ? "" : v)), 1800);
+  };
+
+  if (!c) return null;
+  const choice = (patch: Partial<{ enabled: boolean; period: ReportPeriod; from: string; to: string }>) => {
+    const next = { enabled: c.enabled, period: c.period, from: from || undefined, to: to || undefined, ...patch };
+    void save(next);
+  };
+  const nextLabel = c.next ? new Date(c.next).toLocaleDateString("ar-u-nu-latn", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : null;
+
+  return (
+    <section className={`axnt-report${c.enabled ? " on" : ""}`}>
+      <div className="axnt-report-top">
+        <div>
+          <h2>تقرير الإحصائيات عبر البريد</h2>
+          <p>
+            استلم تقرير الإحصائيات الكامل (الرسوم البيانية والجداول) لكل مشروع
+            {c.email ? <> على <bdi dir="ltr">{c.email}</bdi></> : null}.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={c.enabled}
+          aria-label="تفعيل تقرير الإحصائيات عبر البريد"
+          className={`axnt-switch${c.enabled ? " on" : ""}`}
+          onClick={() => choice({ enabled: !c.enabled })}
+        >
+          <i />
+        </button>
+      </div>
+      {c.enabled ? (
+        <div className="axnt-report-body">
+          <div className="axnt-report-row">
+            <span>الفترة</span>
+            <div className="axn-seg" role="radiogroup" aria-label="فترة التقرير">
+              {REPORT_PERIODS.map(([k, label]) => (
+                <button key={k} type="button" role="radio" aria-checked={c.period === k} className={c.period === k ? "on" : ""} onClick={() => choice({ period: k })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {c.period === "custom" ? (
+            <div className="axnt-report-row">
+              <label>
+                من
+                <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); if (e.target.value && to) choice({ from: e.target.value, to }); }} />
+              </label>
+              <label>
+                إلى
+                <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); if (from && e.target.value) choice({ from, to: e.target.value }); }} />
+              </label>
+            </div>
+          ) : null}
+          <p className="axnt-report-note">
+            {c.period === "custom"
+              ? from && to
+                ? "يُرسل التقرير مرة واحدة بعد انتهاء الفترة المحددة."
+                : "اختر تاريخ البداية وتاريخ النهاية."
+              : `يُرسل كل ${c.period === "7" ? "7 أيام" : c.period === "30" ? "شهر" : "3 أشهر"} مع إحصائيات تلك الفترة.`}
+            {nextLabel ? <> الإرسال القادم: <b>{nextLabel}</b>.</> : null}
+            {state === "saving" ? <span className="axnt-report-state"> جارٍ الحفظ…</span> : state === "saved" ? <span className="axnt-report-state ok"> تم الحفظ</span> : null}
+          </p>
+          {err ? <p className="axd-err" role="alert">{err}</p> : null}
+        </div>
+      ) : null}
     </section>
   );
 }

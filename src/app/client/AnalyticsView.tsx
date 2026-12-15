@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ComplexRow } from "@/lib/types";
-import { exportExcel, exportPdf, type ExportTable } from "./contacts-export";
+import { exportExcel, exportPdf, printHtml, type ExportTable } from "./contacts-export";
+import { ALL_SECTIONS, REPORT_SECTIONS, reportDocument, type ReportSectionKey } from "@/lib/analytics-report";
 import ProjectStrip from "./ProjectStrip";
 import { IcChart } from "./DashIcons";
 import { Donut, HBars, LineChart, VBars, fmtDur, fmtN, type Slice } from "./AnalyticsCharts";
@@ -144,6 +145,7 @@ export default function AnalyticsView({
   const [picked, setPicked] = useState<string | null>(null);
   const [heatView, setHeatView] = useState<"list" | "top">("list");
   const [exportOpen, setExportOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!exportOpen) return;
@@ -313,7 +315,7 @@ export default function AnalyticsView({
           {exportOpen ? (
             <div className="axc-pop axc-export-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => exportAs("excel")}><b className="xls">XLS</b> إكسل</button>
-              <button type="button" role="menuitem" onClick={() => exportAs("pdf")}><b className="pdf">PDF</b> PDF</button>
+              <button type="button" role="menuitem" onClick={() => { setExportOpen(false); setReportOpen(true); }}><b className="pdf">PDF</b> PDF</button>
             </div>
           ) : null}
         </div>
@@ -517,7 +519,112 @@ export default function AnalyticsView({
       ) : null}
 
       <p className="axn-foot">الإحصائيات · بيانات زوار مجهولة الهوية</p>
+
+      {reportOpen ? (
+        <ReportDialog
+          days={days}
+          onDays={setDays}
+          loading={loading}
+          onClose={() => setReportOpen(false)}
+          onMake={(sections) => {
+            if (!data) return;
+            const origin = window.location.origin;
+            printHtml(
+              reportDocument({
+                project: cx.name,
+                data,
+                periodLabel: days ? `آخر ${days} يوماً` : "كل الفترة",
+                sections,
+                logo: `${origin}/branding/designscape-vertical.png`,
+                plan: plan ? { plan, base: `${origin}/complexes/${cx.slug}/plan/` } : null,
+              }),
+            );
+            setReportOpen(false);
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/** PDF report: the period and the parts of the Analytics page to put in it (everything by default). */
+function ReportDialog({ days, onDays, loading, onClose, onMake }: { days: number; onDays: (d: number) => void; loading: boolean; onClose: () => void; onMake: (s: ReportSectionKey[]) => void }) {
+  const [picked, setPicked] = useState<Set<ReportSectionKey>>(() => new Set(ALL_SECTIONS));
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [onClose]);
+  const flip = (k: ReportSectionKey) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const group = (g: "traffic" | "property", title: string) => {
+    const keys = REPORT_SECTIONS.filter((s) => s.group === g);
+    const allOn = keys.every((s) => picked.has(s.key));
+    return (
+      <fieldset className="axn-rep-group">
+        <legend>
+          <label>
+            <input
+              type="checkbox"
+              className="axc-check"
+              checked={allOn}
+              onChange={() =>
+                setPicked((s) => {
+                  const n = new Set(s);
+                  for (const k of keys) if (allOn) n.delete(k.key); else n.add(k.key);
+                  return n;
+                })
+              }
+            />
+            {title}
+          </label>
+        </legend>
+        {keys.map((s) => (
+          <label key={s.key}>
+            <input type="checkbox" className="axc-check" checked={picked.has(s.key)} onChange={() => flip(s.key)} />
+            {s.label}
+          </label>
+        ))}
+      </fieldset>
+    );
+  };
+  return (
+    <div className="axn-rep-overlay" onClick={onClose}>
+      <div className="axn-rep" role="dialog" aria-modal="true" aria-label="تقرير PDF" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>تقرير PDF</h2>
+          <p>اختر الفترة وما تريد أن يحتويه التقرير.</p>
+        </header>
+        <div className="axn-rep-period">
+          <span>الفترة</span>
+          <div className="axn-seg" role="radiogroup" aria-label="الفترة">
+            {PERIODS.map(([d, label]) => (
+              <button key={d} type="button" role="radio" aria-checked={days === d} className={days === d ? "on" : ""} onClick={() => onDays(d)}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="axn-rep-groups">
+          {group("traffic", "إحصائيات الزيارات")}
+          {group("property", "إحصائيات العقارات")}
+        </div>
+        <footer>
+          <button
+            type="button"
+            className="axn-btn primary"
+            disabled={loading || !picked.size}
+            onClick={() => onMake(ALL_SECTIONS.filter((k) => picked.has(k)))}
+          >
+            {loading ? "جارٍ التحميل…" : "إنشاء PDF"}
+          </button>
+          <button type="button" className="axn-btn" onClick={onClose}>إلغاء</button>
+        </footer>
+      </div>
+    </div>
   );
 }
 
