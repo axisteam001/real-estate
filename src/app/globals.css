@@ -6649,7 +6649,7 @@ html.phone-layout .dock.units.cards .unit.dock-arrive {
   .street360-pin:hover { z-index: 2; }
 }
 .street360-pin:focus-visible .street360-tag { outline: 2px solid #fff; outline-offset: 2px; }
-/* street hidden behind the school / sports hall / mosque from this view: the pin fades out */
+/* street hidden behind a villa, the school, the sports hall or the mosque from this view: the pin fades out */
 .street360-pin { transition: opacity 0.18s ease; }
 .street360-pin.is-behind { opacity: 0; pointer-events: none; }
 @keyframes street360-ring {

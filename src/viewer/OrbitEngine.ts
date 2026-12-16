@@ -1657,15 +1657,20 @@ export class OrbitEngine {
     this.occluders = boxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max)));
   }
 
-  /** true when one of those buildings stands between the current view and the point (the point is hidden behind it). */
+  /** true when a villa, or one of those buildings, stands between the current view and the point (the point is hidden behind it). */
+  private occludeRay = new THREE.Raycaster();
   isOccluded(point: [number, number, number]) {
-    if (!this.occluders.length) return false;
     const from = this.activeCamera.position;
     const to = new THREE.Vector3(...point);
     const dist = from.distanceTo(to);
-    const ray = new THREE.Ray(from.clone(), to.clone().sub(from).normalize());
+    const dir = to.clone().sub(from).normalize();
+    const ray = new THREE.Ray(from.clone(), dir);
     const hit = new THREE.Vector3();
-    return this.occluders.some((box) => ray.intersectBox(box, hit) !== null && from.distanceTo(hit) < dist - 1);
+    if (this.occluders.some((box) => ray.intersectBox(box, hit) !== null && from.distanceTo(hit) < dist - 1)) return true;
+    // the villas are in the 3D model: any of them in front of the point hides it
+    this.occludeRay.set(from, dir);
+    this.occludeRay.far = dist - 1;
+    return this.occludeRay.intersectObjects(Object.values(this.unitMeshes), false).length > 0;
   }
 
   projectToStage(points: [number, number, number][]): ({ x: number; y: number } | null)[] {

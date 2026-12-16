@@ -1109,7 +1109,7 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
           return;
         }
         el.style.visibility = "visible";
-        // its street is behind the school / sports hall / mosque from this view: fade it out instead of drawing it on the building
+        // its street is behind a villa, the school, the sports hall or the mosque from this view: fade it out instead of drawing it on top
         el.classList.toggle("is-behind", engine.isOccluded(pts[i]));
         // the dot at the bottom of the pin sits exactly on the street point
         el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, calc(-100% + 5px))`;
