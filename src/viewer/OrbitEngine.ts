@@ -1651,7 +1651,18 @@ export class OrbitEngine {
    * Project world points to pixel positions inside the stage element (for HTML pins over the map).
    * null = behind the camera or outside the picture.
    */
-  projectToStage(points: [number, number, number][]): ({ x: number; y: number } | null)[] {
+  projectToStage(points: [number, number, number][], frame?: number): ({ x: number; y: number } | null)[] {
+    // frame given: project as seen from that frame's camera, whatever frame is shown now
+    let cam: THREE.PerspectiveCamera = this.activeCamera;
+    const src = frame === undefined ? undefined : this.glbCameras[frame];
+    if (src && frame !== this.currentFrame) {
+      cam = this.activeCamera.clone();
+      cam.position.copy(src.position);
+      cam.quaternion.copy(src.quaternion);
+      if (src instanceof THREE.PerspectiveCamera) cam.fov = src.fov;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+    }
     const rect = this.threeCanvas.getBoundingClientRect();
     const stage = this.container.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return points.map(() => null);
@@ -1660,7 +1671,7 @@ export class OrbitEngine {
     const sy = rect.height / Math.max(1, ch);
     const v = new THREE.Vector3();
     return points.map(([x, y, z]) => {
-      v.set(x, y, z).project(this.activeCamera);
+      v.set(x, y, z).project(cam);
       if (v.z > 1 || v.z < -1) return null;
       const px = contain ? rect.left + (dx + (v.x * 0.5 + 0.5) * dw) * sx : rect.left + (v.x * 0.5 + 0.5) * rect.width;
       const py = contain ? rect.top + (dy + (-v.y * 0.5 + 0.5) * dh) * sy : rect.top + (-v.y * 0.5 + 0.5) * rect.height;
