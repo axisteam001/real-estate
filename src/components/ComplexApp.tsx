@@ -1088,8 +1088,6 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
   );
   const [pinInfo, setPinInfo] = useState<MapPin | null>(null);
   const pinEls = useRef<(HTMLButtonElement | null)[]>([]);
-  // the 360° pins keep the places they have on the opening view: turning the maquette does not move them
-  const pinFrameRef = useRef<number | null>(null);
   const showStreetPins = ready && !introOpen && !tourUnit && !scene360Open && streetPins.length > 0;
   useEffect(() => {
     if (!showStreetPins) return;
@@ -1099,8 +1097,7 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
     const place = () => {
       const engine = engineRef.current;
       if (!engine) return;
-      if (pinFrameRef.current === null) pinFrameRef.current = engine.getFrame();
-      const spots = engine.projectToStage(pts, pinFrameRef.current);
+      const spots = engine.projectToStage(pts);
       const key = spots.map((p) => (p ? `${Math.round(p.x)},${Math.round(p.y)}` : "-")).join("|");
       if (key === last) return;
       last = key;
