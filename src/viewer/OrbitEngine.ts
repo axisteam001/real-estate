@@ -448,6 +448,7 @@ export class OrbitEngine {
       this.needsRender = false;
       this.renderer.render(this.scene, this.activeCamera);
     }
+    this.onFrameDrawn?.(); // the 360° street pins move with this same frame (phone and PC)
     this.events.onFrame?.(this.currentFrame);
     if (!this.turning()) this.scheduleUpgrade();
   }
@@ -1563,6 +1564,8 @@ export class OrbitEngine {
 
   /** the colour layer only needs drawing when something changed (camera, size, which houses show, a fade) */
   private needsRender = true;
+  /** called right after a new frame is drawn (the app moves its 360° pins there) */
+  onFrameDrawn: (() => void) | null = null;
   private requestRender() {
     this.needsRender = true;
   }

@@ -1094,8 +1094,7 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
     let raf = 0;
     let last = "";
     const pts = streetPins.map((p) => p.pos);
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
+    const place = () => {
       const engine = engineRef.current;
       if (!engine) return;
       const spots = engine.projectToStage(pts);
@@ -1114,8 +1113,18 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
         el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, calc(-100% + 5px))`;
       });
     };
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      place();
+    };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    // also move the pins the moment the maquette turns, so they stay on their street
+    const engine = engineRef.current;
+    if (engine) engine.onFrameDrawn = place;
+    return () => {
+      cancelAnimationFrame(raf);
+      if (engine && engine.onFrameDrawn === place) engine.onFrameDrawn = null;
+    };
   }, [showStreetPins, streetPins]);
 
   const favsRef = useRef(favs);
