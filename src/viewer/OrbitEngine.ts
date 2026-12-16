@@ -442,6 +442,12 @@ export class OrbitEngine {
     this.warmAround(this.currentFrame, dir);
     this.draw("low");
     this.syncCamera();
+    // phone: draw the colour layer now, with the new frame, instead of at the next screen refresh,
+    // so the house colours stay on their houses while the maquette turns
+    if (document.documentElement.classList.contains("phone-layout") && this.glbCameras[this.currentFrame]) {
+      this.needsRender = false;
+      this.renderer.render(this.scene, this.activeCamera);
+    }
     this.events.onFrame?.(this.currentFrame);
     if (!this.turning()) this.scheduleUpgrade();
   }

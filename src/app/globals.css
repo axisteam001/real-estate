@@ -6721,6 +6721,7 @@ html.phone-layout .scene360-pano canvas {
 .tip.tip-enter .tip-head small.reserved { color: #c98a00; }
 .tip.tip-enter .tip-head small.sold { color: #d64545; }
 .tip.tip-enter .hint { display: block; margin-top: 4px; font-size: 13px; font-style: normal; color: var(--muted); }
+html.phone-layout .tip.tip-enter { display: none; } /* phone: no "tap again" card */
 html.phone-layout .tip.tip-enter { max-width: min(270px, calc(100vw - 80px)); }
 html.phone-layout .tip.tip-enter img { width: 90px; height: 66px; border-radius: 10px; }
 
@@ -7183,6 +7184,17 @@ html.phone-layout .discover-sound { right: 16px; width: 40px; height: 40px; }
   cursor: pointer;
 }
 .vidwin-close:hover { background: rgba(0, 0, 0, 0.8); }
+/* phone: a 16:9 window that fits the screen (portrait or landscape), not a tall black box */
+html.phone-layout .vidwin-back { padding: 12px; }
+html.phone-layout .vidwin {
+  width: min(100%, calc((100dvh - 24px) * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+html.phone-layout .vidwin iframe,
+html.phone-layout .vidwin video { border-radius: 12px; }
+html.phone-layout .vidwin-close { top: 6px; left: 6px; width: 30px; height: 30px; }
 @keyframes vidwin-fade { from { opacity: 0; } }
 @keyframes vidwin-pop { from { opacity: 0; transform: scale(0.96); } }
 
