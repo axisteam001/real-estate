@@ -22,3 +22,18 @@ export const STREET_360_PINS: Record<string, Street360Pin[]> = {
     { sceneId: "12", pos: [20527, -26, -1173] },
   ],
 };
+
+/**
+ * Big buildings drawn in the aerial pictures but not in the 3D model (school, sports hall, mosque), as boxes in the same
+ * world coordinates: a street pin whose point is behind one of them, from the current view, is hidden.
+ * Measured on the pictures of the opening view (ground y = -26, roof height from the wall height).
+ */
+export type Occluder = { min: [number, number, number]; max: [number, number, number] };
+
+export const STREET_360_OCCLUDERS: Record<string, Occluder[]> = {
+  "villas-ajyad": [
+    { min: [14500, -26, -10300], max: [21390, 1900, -6190] }, // sports hall
+    { min: [9970, -26, -7940], max: [13100, 1150, -5610] }, // mosque (body + dome)
+    { min: [9360, -26, -3780], max: [14700, 1010, 2570] }, // school
+  ],
+};

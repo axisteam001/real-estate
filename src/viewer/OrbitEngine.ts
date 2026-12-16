@@ -1651,6 +1651,23 @@ export class OrbitEngine {
    * Project world points to pixel positions inside the stage element (for HTML pins over the map).
    * null = behind the camera or outside the picture.
    */
+  /** Boxes (world coordinates) of buildings that are in the pictures but not in the 3D model. */
+  private occluders: THREE.Box3[] = [];
+  setOccluders(boxes: { min: [number, number, number]; max: [number, number, number] }[]) {
+    this.occluders = boxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max)));
+  }
+
+  /** true when one of those buildings stands between the current view and the point (the point is hidden behind it). */
+  isOccluded(point: [number, number, number]) {
+    if (!this.occluders.length) return false;
+    const from = this.activeCamera.position;
+    const to = new THREE.Vector3(...point);
+    const dist = from.distanceTo(to);
+    const ray = new THREE.Ray(from.clone(), to.clone().sub(from).normalize());
+    const hit = new THREE.Vector3();
+    return this.occluders.some((box) => ray.intersectBox(box, hit) !== null && from.distanceTo(hit) < dist - 1);
+  }
+
   projectToStage(points: [number, number, number][]): ({ x: number; y: number } | null)[] {
     const rect = this.threeCanvas.getBoundingClientRect();
     const stage = this.container.getBoundingClientRect();

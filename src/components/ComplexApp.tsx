@@ -37,7 +37,7 @@ import DiscoverVideo, { type DiscoverVideoHandle } from "@/components/DiscoverVi
 import VideoWindow from "@/components/VideoWindow";
 import { startVisit, trackFavorite, trackUnitView } from "@/lib/track";
 import { attachGlideScroll } from "@/lib/glide-scroll";
-import { STREET_360_PINS } from "@/lib/street360";
+import { STREET_360_OCCLUDERS, STREET_360_PINS } from "@/lib/street360";
 import { insideForEngine, type MapPin } from "@/lib/hotspots";
 
 const STATUS_AR: Record<UnitStatus, string> = {
@@ -1109,6 +1109,8 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
           return;
         }
         el.style.visibility = "visible";
+        // its street is behind the school / sports hall / mosque from this view: fade it out instead of drawing it on the building
+        el.classList.toggle("is-behind", engine.isOccluded(pts[i]));
         // the dot at the bottom of the pin sits exactly on the street point
         el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0) translate(-50%, calc(-100% + 5px))`;
       });
@@ -1120,12 +1122,13 @@ function ComplexStage({ tour, introOpen, onEnter, initialVilla }: { tour: TourMe
     raf = requestAnimationFrame(tick);
     // also move the pins the moment the maquette turns, so they stay on their street
     const engine = engineRef.current;
+    if (engine) engine.setOccluders(STREET_360_OCCLUDERS[tour.slug] ?? []);
     if (engine) engine.onFrameDrawn = place;
     return () => {
       cancelAnimationFrame(raf);
       if (engine && engine.onFrameDrawn === place) engine.onFrameDrawn = null;
     };
-  }, [showStreetPins, streetPins]);
+  }, [showStreetPins, streetPins, tour.slug]);
 
   const favsRef = useRef(favs);
   favsRef.current = favs;
